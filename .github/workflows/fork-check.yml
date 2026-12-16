@@ -1,0 +1,25 @@
+name: Fork check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  fork:
+    name: No code-review collisions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check fork invariants
+        run: node scripts/check-fork.mjs
