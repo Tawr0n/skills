@@ -1,6 +1,6 @@
 ## What it does
 
-`pr` defines the shape of a pull request body: a **Summary** that shows the change, **Evidence** that it works, and a **Merge Danger** call on how risky it is to land. It is a format reference, not a workflow. It does not push a branch, open the PR, or decide what goes into it. It tells the [agent](https://www.aihero.dev/ai-coding-dictionary/agent) what the body should look like when it writes one.
+`pr` defines the shape of a pull request body: a **Summary** that shows the change, **Evidence** that it works, **How to test** steps that anyone can follow, and a **Merge Danger** call on how risky it is to land. It is a format reference, not a workflow. It does not push a branch, open the PR, or decide what goes into it. It tells the [agent](https://www.aihero.dev/ai-coding-dictionary/agent) what the body should look like when it writes one.
 
 The summary is a visual, not a paragraph. A default PR body describes the diff in prose. This one picks the **smallest view** that makes the key point clear (pseudocode, a call tree, a component tree, a file tree, a Mermaid diagram, or a shaped diff) and keeps the words around it brief. The reviewer already has the diff open, so the body shows them its shape before they read it.
 
@@ -16,10 +16,11 @@ Type `/pr`, or the agent reaches for it automatically whenever it is writing a P
 
 ## The template
 
-Three sections, in this order:
+Four sections, in this order:
 
 - **Summary**: one or more small visuals, each placed next to the short text it supports. Use one, sometimes several, rarely all of them. Keep only the calls, files, props, and boundaries the reviewer needs.
 - **Evidence**: a before and after. A screenshot is the strongest evidence when the change is visual and the [environment](https://www.aihero.dev/ai-coding-dictionary/environment) can take one. Otherwise, use the exact test that failed and now passes, written as pseudocode, or the console output that changed.
+- **How to test**: numbered steps written for a tester who has never seen the code. Each step is one action with its exact command or click path and the result to expect, and it repeats any setup it needs, so it works from a new terminal. A fixed set of emoji marks the parts: 🧰 what the steps assume, ✅ the expected result, ❌ a failure path, 🧹 clean up, 🤖 what the agent checked. The agent runs every step itself before it publishes the PR and lists the steps it could not run.
 - **Merge Danger**: whether the change is a **one-way door** or a **two-way door**, and its **blast radius**. A two-way door is cheap to reverse; a one-way door (a destructive migration, a public API removal, a hard-to-reverse decision) is not. Blast radius names what could break if the change is wrong: layout shift, consumers of an API, mobile responsiveness.
 
 The door call is the leading idea. It changes "is this safe to merge?" from a gut feeling into a stated claim the reviewer can disagree with. It also tells them where to spend their [human review](https://www.aihero.dev/ai-coding-dictionary/human-review). Skim a two-way door with a small blast radius, and read a one-way door slowly.
@@ -58,6 +59,10 @@ No. It writes the body at one point in time, and a PR that changes under review 
 
 Everything except the screenshot. The screenshot is the strongest evidence only when the change is visual. For a migration, a background job or a refactor, the evidence is the exact test that failed before and passes now, or the console output that changed. "Tests are green" on its own is a claim, not a before and after.
 
+**Why does the agent run the test steps itself?**
+
+Steps written from the code alone break in the tester's hands: a missing environment variable, a port already taken, a command that only worked in the author's shell. Running them first turns each ✅ line into an observation instead of a guess, and it is also a last smoke test of the change. The 🤖 part says exactly what was run and on what, so you know which steps nobody has tried yet.
+
 **Can it mark the body as written by an LLM?**
 
 Not by itself. One user's approach is a standing instruction in the repo's agent docs that every issue, comment, and PR the agent writes ends with a disclosure line. That rule belongs in the repo, where it covers everything the agent posts, rather than in a template for one kind of document.
@@ -67,6 +72,7 @@ Not by itself. One user's approach is a standing instruction in the repo's agent
 - You can tell what the PR changes from the Summary visual alone, before opening the diff.
 - The body has no preamble: it starts at the Summary heading.
 - The Evidence section shows a before and an after, not a claim that tests pass.
+- A tester who has never seen the code can follow How to test from a new terminal and get every ✅ result.
 - Every PR states a door and a blast radius, and the one-way doors are the ones you slow down on.
 
 ## Where it fits

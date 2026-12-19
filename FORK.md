@@ -1,10 +1,15 @@
 # About this fork
 
 This is a fork of [mattpocock/skills](https://github.com/mattpocock/skills)
-with one change: the two-axis review skill is renamed from `code-review` to
-**`spec-review`**.
+with two changes:
 
-## Why
+- the two-axis review skill is renamed from `code-review` to
+  **`spec-review`**;
+- the `pr` skill adds a **🧪 How to test** section to every PR body: steps a
+  tester who has never seen the code can follow, each run by the agent before
+  it publishes the PR.
+
+## Why `spec-review`
 
 Claude Code ships its own `/code-review` skill, which hunts bugs in a diff.
 A project skill with the same name shadows it, so only one review could be
