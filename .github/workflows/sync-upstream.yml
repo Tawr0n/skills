@@ -1,16 +1,17 @@
 name: Sync upstream
 
 # Weekly: push mattpocock/skills@main to the `sync/upstream` branch and open a
-# PR into main. Conflicts with fork changes show up in the PR, and the Fork
-# check workflow re-validates the rename on it.
+# PR into main. The job then merges that PR itself once it has no conflicts and
+# both check workflows pass. Otherwise the PR stays open and the job fails, so
+# GitHub notifies the owner.
 #
-# Merge these PRs with "Create a merge commit" (not squash or rebase), so the
-# upstream history stays in main and the next sync only brings new commits.
+# PRs are merged with a merge commit (not squash or rebase), so the upstream
+# history stays in main and the next sync only brings new commits.
 #
-# Optional secret SYNC_TOKEN (fine-grained PAT on this repo: Contents,
-# Pull requests and Workflows read/write). Without it the job falls back to
-# GITHUB_TOKEN, which cannot push upstream commits that touch
-# .github/workflows, and whose PRs do not trigger CI.
+# Secret SYNC_TOKEN (fine-grained PAT on this repo: Contents, Pull requests and
+# Workflows read/write). Without it the job falls back to GITHUB_TOKEN, which
+# cannot push upstream commits that touch .github/workflows, and whose PRs do
+# not trigger CI, so they are left for a manual merge.
 
 on:
   schedule:
@@ -22,6 +23,8 @@ concurrency: sync-upstream
 permissions:
   contents: write
   pull-requests: write
+  checks: read
+  statuses: read
 
 env:
   UPSTREAM_REPO: mattpocock/skills
@@ -53,6 +56,7 @@ jobs:
           else
             echo "behind=true" >> "$GITHUB_OUTPUT"
             echo "sha=$(git rev-parse --short "upstream/${UPSTREAM_BRANCH}")" >> "$GITHUB_OUTPUT"
+            echo "full_sha=$(git rev-parse "upstream/${UPSTREAM_BRANCH}")" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Push sync branch
@@ -77,9 +81,56 @@ jobs:
             --body "$(cat <<EOF
           Brings in new commits from [${UPSTREAM_REPO}](https://github.com/${UPSTREAM_REPO}/commits/${UPSTREAM_BRANCH}).
 
-          Before merging:
+          The sync job merges this PR when it has no conflicts and the checks pass. If it is still open after the job ends:
           - Resolve conflicts with the fork changes (see FORK.md).
           - Make sure **Fork check** passes: no skill may be named or call \`code-review\`.
           - Merge with **Create a merge commit**, not squash or rebase.
           EOF
           )"
+
+      - name: Merge PR when checks pass
+        if: steps.check.outputs.behind == 'true'
+        timeout-minutes: 15
+        env:
+          # Reads checks with the job token: fine-grained PATs may not be able to.
+          GH_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ secrets.SYNC_TOKEN }}
+          HEAD_SHA: ${{ steps.check.outputs.full_sha }}
+          REQUIRED_WORKFLOWS: '["Check", "Fork check"]'
+        run: |
+          if [ -z "${MERGE_TOKEN}" ]; then
+            echo "::warning::SYNC_TOKEN is not set, so checks do not run on the sync PR. Merge it by hand."
+            exit 0
+          fi
+
+          for _ in $(seq 60); do
+            sleep 10
+            pr="$(gh pr view "${SYNC_BRANCH}" --json number,headRefOid,mergeable)"
+            # GitHub may need a moment to notice the push and compute mergeability.
+            [ "$(jq -r .headRefOid <<<"${pr}")" = "${HEAD_SHA}" ] || continue
+            number="$(jq -r .number <<<"${pr}")"
+            case "$(jq -r .mergeable <<<"${pr}")" in
+              CONFLICTING)
+                echo "::error::Sync PR #${number} conflicts with the fork changes. Resolve it by hand (see FORK.md)."
+                exit 1 ;;
+              UNKNOWN) continue ;;
+            esac
+
+            # `gh pr checks` exits non-zero while checks are missing, pending or failed.
+            checks="$(gh pr checks "${number}" --json workflow,bucket || true)"
+            state="$(jq -r --argjson required "${REQUIRED_WORKFLOWS}" '
+              if any(.[]; .bucket == "fail" or .bucket == "cancel") then "failed"
+              elif ($required - [.[] | select(.bucket == "pass") | .workflow]) == []
+                and all(.[]; .bucket != "pending") then "passed"
+              else "pending" end' <<<"${checks:-[]}")"
+            case "${state}" in
+              failed)
+                echo "::error::Checks failed on sync PR #${number}. Fix it by hand (see FORK.md)."
+                exit 1 ;;
+              passed)
+                GH_TOKEN="${MERGE_TOKEN}" gh pr merge "${number}" --merge --match-head-commit "${HEAD_SHA}"
+                exit 0 ;;
+            esac
+          done
+          echo "::error::Timed out waiting for checks on the sync PR. Merge it by hand."
+          exit 1
