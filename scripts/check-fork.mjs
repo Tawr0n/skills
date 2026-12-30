@@ -12,6 +12,9 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const SHADOWED = "code-review";
 const OURS = "spec-review";
+// A listing for people browsing GitHub: agents never load it, so it stays
+// identical to upstream. Editing it only makes syncs conflict.
+const UPSTREAM_DOCS = new Set([join(root, "skills", "engineering", "README.md")]);
 
 function* walk(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -25,6 +28,7 @@ const failures = [];
 const rel = (path) => relative(root, path);
 
 for (const file of walk(join(root, "skills"))) {
+  if (UPSTREAM_DOCS.has(file)) continue;
   if (file.split(/[\\/]/).includes(SHADOWED)) {
     failures.push(`${rel(file)}: lives in a \`${SHADOWED}\` folder; rename it to \`${OURS}\``);
     continue;

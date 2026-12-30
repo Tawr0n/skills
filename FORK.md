@@ -24,8 +24,10 @@ used. After the rename both are available:
 (`to-spec → to-tickets → implement → spec-review → retro`) keeps using this
 review.
 
-Everything else is upstream as-is. Upstream docs under `docs/` and
-`CHANGELOG.md` still say `code-review`; read them as `spec-review`.
+Everything else is upstream as-is. Upstream docs under `docs/`,
+`skills/engineering/README.md` and `CHANGELOG.md` still say `code-review`; read
+them as `spec-review`. They are for people, not agents, so they stay identical
+to upstream to keep syncs free of conflicts.
 
 ## Install in a project
 
@@ -109,10 +111,13 @@ project are lost on the next update.
 
 `.github/workflows/sync-upstream.yml` runs every Monday (or on demand from the
 Actions tab, or `gh workflow run "Sync upstream" --repo Tawr0n/skills`). When
-upstream has new commits it pushes them to the `sync/upstream` branch and
-opens a PR into `main`. Nothing reaches `main` without that PR being merged.
+upstream has new commits it pushes them to the `sync/upstream` branch, opens a
+PR into `main` and waits for **Check** and **Fork check**. If both pass and
+there are no conflicts, it merges the PR itself. Nobody reviews those changes
+in the fork, so read the diff when you run `npx skills update` in a project.
 
-To land a sync PR:
+If there is a conflict or a check fails, the PR stays open and the **Sync
+upstream** run fails. To land the PR by hand:
 
 1. Resolve conflicts, if any, keeping the `spec-review` name.
 2. Wait for **Fork check** (`scripts/check-fork.mjs`) to pass. It fails if any
@@ -129,13 +134,14 @@ Then run `npx skills update -p -y` in each project.
 - **Upstream-only workflows**: disable `Release`, `Needs info` and
   `Triage label` (`gh workflow disable <name>`); they manage upstream's
   releases and issues and should not run here.
-- **`SYNC_TOKEN` secret** (recommended), see below.
+- **`SYNC_TOKEN` secret** (needed for automatic merging), see below.
 
 ### SYNC_TOKEN
 
 Without it the sync uses `GITHUB_TOKEN`, which has two limits: its PRs do not
-trigger other workflows (so **Fork check** does not run on sync PRs), and it
-cannot push upstream commits that change `.github/workflows/`.
+trigger other workflows (so the checks do not run on sync PRs and you have to
+merge them by hand), and it cannot push upstream commits that change
+`.github/workflows/`.
 
 1. Open <https://github.com/settings/personal-access-tokens/new>
    (fine-grained token).
